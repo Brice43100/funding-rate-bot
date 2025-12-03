@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Funding Rate Arbitrage Bot - Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="header-left">
+                    <h1>🤖 Funding Rate Arbitrage Bot</h1>
+                    <div class="funding-countdown" id="funding-countdown">
+                        Next funding in <span class="countdown-timer">00:00:00</span>
+                    </div>
+                </div>
+
+                <div class="header-actions">
+                    <div class="status-indicators">
+                        <div class="status-badge" id="bot-status">
+                            <span class="status-dot"></span>
+                            <span class="status-text">Initializing...</span>
+                        </div>
+                        <div class="status-badge" id="ws-status">
+                            <span class="status-dot"></span>
+                            <span class="status-text">Connecting...</span>
+                        </div>
+                    </div>
+
+                    <button id="settings-btn" class="action-btn settings-btn">
+                        ⚙️ Settings
+                    </button>
+
+                    <button id="logs-toggle-btn" class="action-btn logs-btn">
+                        📜 Logs
+                    </button>
+
+                    <button id="panic-btn" class="action-btn panic-btn">
+                        ⚠️ PANIC CLOSE
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Settings Modal -->
+        <div id="settings-modal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>⚙️ Bot Settings</h2>
+                    <span class="close-modal">&times;</span>
+                </div>
+                <div class="modal-body">
+                    <h3 class="settings-section-title">Position Sizing</h3>
+                    <div class="form-group">
+                        <label for="trade-amount">Trade Amount per Position ($)</label>
+                        <input type="number" id="trade-amount" min="10" step="10">
+                    </div>
+                    <div class="form-group">
+                        <label for="leverage">Max Leverage / Exposure (x)</label>
+                        <input type="number" id="leverage" min="0.1" max="5" step="0.1">
+                        <small class="hint">Controls diversification limit (e.g. 0.5x = 50% of capital)</small>
+                    </div>
+
+                    <h3 class="settings-section-title">Auto-Close Conditions</h3>
+                    <div class="form-group">
+                        <label for="min-funding-rate">Min Funding Rate to Hold (%)</label>
+                        <input type="number" id="min-funding-rate" min="0" max="1" step="0.001">
+                        <small class="hint">Close if funding rate drops below this (e.g. 0.005% = 5.5% APR)</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="max-hold-time">Max Position Hold Time (hours)</label>
+                        <input type="number" id="max-hold-time" min="1" max="168" step="1">
+                        <small class="hint">Close positions after this many hours (24h = 1 day)</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="profit-target">Profit Target (%)</label>
+                        <input type="number" id="profit-target" min="0.01" max="10" step="0.01">
+                        <small class="hint">Close when funding collected reaches this % of position size</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="close-on-negative">
+                            <span>Close immediately if funding becomes negative</span>
+                        </label>
+                    </div>
+
+                    
+                    <h3 class="settings-section-title">Leverage Settings</h3>
+                    <div class="form-group">
+                        <label for="leverage-btc">BTC Leverage</label>
+                        <input type="number" id="leverage-btc" min="1" max="10" step="1">
+                        <small class="hint">1x = no leverage, 10x = maximum</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="leverage-eth">ETH Leverage</label>
+                        <input type="number" id="leverage-eth" min="1" max="10" step="1">
+                        <small class="hint">1x = no leverage, 10x = maximum</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="leverage-sol">SOL Leverage</label>
+                        <input type="number" id="leverage-sol" min="1" max="10" step="1">
+                        <small class="hint">1x = no leverage, 10x = maximum</small>
+                    </div>
+<button id="save-settings-btn" class="primary-btn">Save Settings</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Portfolio Summary Cards -->
+        <section class="portfolio-summary">
+            <div class="card">
+                <div class="card-header">
+                    <h3>💰 Total Capital</h3>
+                </div>
+                <div class="card-body">
+                    <div class="metric-value" id="total-capital">$0.00</div>
+                    <div class="metric-change" id="total-pnl">+$0.00 (0.00%)</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>📊 Available Capital</h3>
+                </div>
+                <div class="card-body">
+                    <div class="metric-value" id="available-capital">$0.00</div>
+                    <div class="metric-label">Ready to deploy</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>📈 Total Exposure</h3>
+                </div>
+                <div class="card-body">
+                    <div class="metric-value" id="total-exposure">$0.00</div>
+                    <div class="metric-label" id="exposure-pct">0% of capital</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>🎯 Open Positions</h3>
+                </div>
+                <div class="card-body">
+                    <div class="metric-value" id="num-positions">0</div>
+                    <div class="metric-label">Active trades</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>💸 Funding Collected</h3>
+                </div>
+                <div class="card-body">
+                    <div class="metric-value" id="funding-collected">$0.00</div>
+                    <div class="metric-label" id="funding-apr">0.00% APR</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Charts Section -->
+        <section class="charts-section">
+            <div class="chart-card">
+                <div class="card-header">
+                    <h3>📊 Funding Rates (Live)</h3>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container">
+                        <canvas id="funding-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <div class="card-body">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Portfolio Value</h3>
+                        <div class="time-filters">
+                            <button class="time-filter-btn active" data-range="1H">1H</button>
+                            <button class="time-filter-btn" data-range="24H">24H</button>
+                            <button class="time-filter-btn" data-range="7D">7D</button>
+                            <button class="time-filter-btn" data-range="ALL">ALL</button>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="portfolio-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Positions Section -->
+        <section class="positions-section">
+            <div class="card">
+                <div class="card-header">
+                    <h3>📍 Open Positions</h3>
+                </div>
+                <div class="card-body">
+                    <div id="positions-container">
+                        <p class="empty-state">No open positions</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Trades History -->
+        <section class="trades-section">
+            <div class="card">
+                <div class="card-header">
+                    <h3>📜 Recent Trades</h3>
+                </div>
+                <div class="card-body">
+                    <div class="table-container">
+                        <table id="trades-table">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Pair</th>
+                                    <th>Side</th>
+                                    <th>Entry Price</th>
+                                    <th>Exit Price</th>
+                                    <th>Size</th>
+                                    <th>Funding Rate</th>
+                                    <th>P&L</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="trades-tbody">
+                                <tr>
+                                    <td colspan="9" class="empty-state">No trades yet</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer Stats -->
+        <footer class="footer">
+            <div class="footer-stats">
+                <div class="stat">
+                    <span class="stat-label">Opportunities Found:</span>
+                    <span class="stat-value" id="opportunities-found">0</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Trades Executed:</span>
+                    <span class="stat-value" id="trades-executed">0</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Last Update:</span>
+                    <span class="stat-value" id="last-update">Never</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Bonus: Slide-out Logs Panel -->
+    <div id="logs-panel" class="logs-panel">
+        <div class="logs-header">
+            <h3>Activity Log</h3>
+            <button id="close-logs-btn" class="close-logs-btn">×</button>
+        </div>
+        <div class="logs-content" id="logs-content">
+            <!-- Logs will be injected here -->
+            <div class="log-entry">
+                <span class="log-time">--:--:--</span>
+                <span class="log-msg">Waiting for activity...</span>
+            </div>
+        </div>
+    </div>
+    <div id="logs-overlay" class="logs-overlay"></div>
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</body>
+
+</html>

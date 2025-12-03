@@ -1,0 +1,7 @@
+{
+  "admin": {
+    "password_hash": "scrypt:32768:8:1$pvBbBeGwZUhxJjha$3acdf12d41ea8400c7141f43ff5c4c13d23401d178dd6d431f43ac43d87d3927d2497779dca2e474201befc2b7361d746aea3a9441c4bc4cd01146821983674c",
+    "role": "admin",
+    "email": "admin@localhost"
+  }
+}
