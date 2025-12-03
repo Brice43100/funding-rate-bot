@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 from config import config
-from database import Database
+from async_database import AsyncDatabase
 from hyperliquid_client import HyperliquidClient
 from simulated_client import SimulatedHyperliquidClient
 from position_manager import PositionManager
@@ -36,8 +36,11 @@ class FundingRateBot:
         # Display configuration
         config.display()
         
-        # Initialize database
-        self.db = Database(config.DATABASE_PATH)
+        # Ancien
+        # self.db = Database(config.DATABASE_PATH)
+
+        # Nouveau
+        self.db = AsyncDatabase(config.DATABASE_PATH)
         
         # Initialize Hyperliquid client (real or simulated)
         if config.SIMULATION_MODE:
@@ -59,7 +62,6 @@ class FundingRateBot:
         
         # Initialize risk manager
         self.risk_manager = RiskManager(
-            position_manager=self.position_manager,
             max_position_size=config.MAX_POSITION_SIZE,
             stop_loss_threshold=config.STOP_LOSS_THRESHOLD
         )
@@ -69,7 +71,7 @@ class FundingRateBot:
             client=self.client,
             position_manager=self.position_manager,
             risk_manager=self.risk_manager,
-            database=self.db
+            db=self.db
         )
         
         # Initialize web server

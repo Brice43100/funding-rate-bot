@@ -75,6 +75,8 @@ class Config:
     MAX_LEVERAGE: int = 10  # Safety limit
     LIQUIDATION_BUFFER_PCT: float = 0.20  # Close at 20% before actual liquidation
     
+    MONITOR_INTERVAL = 5  # secondes entre chaque check (5 = très réactif)
+    
     # Telegram Notifications
     TELEGRAM_BOT_TOKEN: str = os.getenv('TELEGRAM_BOT_TOKEN', '8513142398:AAEL2eyyeU39D4eYoIfHOeZKUEJqQnbwVP8')
     TELEGRAM_CHAT_ID: str = os.getenv('TELEGRAM_CHAT_ID', '5995314365')
