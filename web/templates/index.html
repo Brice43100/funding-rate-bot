@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Funding Rate Arbitrage Bot - Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
 </head>
 
 <body>
@@ -90,7 +90,7 @@
                         </label>
                     </div>
 
-                    
+
                     <h3 class="settings-section-title">Leverage Settings</h3>
                     <div class="form-group">
                         <label for="leverage-btc">BTC Leverage</label>
@@ -107,7 +107,7 @@
                         <input type="number" id="leverage-sol" min="1" max="10" step="1">
                         <small class="hint">1x = no leverage, 10x = maximum</small>
                     </div>
-<button id="save-settings-btn" class="primary-btn">Save Settings</button>
+                    <button id="save-settings-btn" class="primary-btn">Save Settings</button>
                 </div>
             </div>
         </div>

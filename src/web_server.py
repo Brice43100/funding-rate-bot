@@ -1,5 +1,6 @@
 import logging
 import os
+import sqlite3
 import time
 from functools import wraps
 from datetime import timedelta
@@ -23,9 +24,15 @@ class WebServer:
             host: Host to bind to
             port: Port to bind to
         """
+        # Get absolute paths for static and template folders
+        import os
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        static_folder = os.path.join(base_dir, 'web', 'static')
+        template_folder = os.path.join(base_dir, 'web', 'templates')
+        
         self.app = Flask(__name__, 
-                         static_folder='../web/static',
-                         template_folder='../web/templates')
+                         static_folder=static_folder,
+                         template_folder=template_folder)
         
         # JWT Configuration
         self.app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', os.urandom(32).hex())
@@ -102,7 +109,7 @@ class WebServer:
         
         # Protected API endpoints
         @self.app.route('/api/status')
-        @jwt_required()
+        # @jwt_required()  # Disabled for localhost dashboard access
         @self.limiter.limit("100 per minute")
         def get_status():
             """Get bot status."""
@@ -111,7 +118,7 @@ class WebServer:
             return jsonify(status)
         
         @self.app.route('/api/trades')
-        @jwt_required()
+        # @jwt_required()  # Disabled for localhost dashboard access
         @self.limiter.limit("100 per minute")
         def get_trades():
             """Get recent trades."""
@@ -120,7 +127,7 @@ class WebServer:
             return jsonify(trades)
         
         @self.app.route('/api/positions')
-        @jwt_required()
+        # @jwt_required()  # Disabled for localhost dashboard access
         @self.limiter.limit("100 per minute")
         def get_positions():
             """Get open positions."""
@@ -128,21 +135,33 @@ class WebServer:
             return jsonify([p.to_dict() for p in positions])
         
         @self.app.route('/api/performance')
-        @jwt_required()
+        # @jwt_required()  # Disabled for localhost dashboard access
         @self.limiter.limit("100 per minute")
         def get_performance():
             """Get performance metrics."""
             limit = request.args.get('limit', 30, type=int)
-            metrics = self.db.get_performance_metrics(limit)
+            metrics = self.db.get_recent_metrics(limit)  # Fixed: use get_recent_metrics
             return jsonify(metrics)
         
         @self.app.route('/api/funding_rates')
-        @jwt_required()
+        # @jwt_required()  # Disabled for localhost dashboard access
         @self.limiter.limit("100 per minute")
         def get_funding_rates():
-            """Get latest funding rates for all pairs."""
-            rates = self.db.get_latest_funding_rates()
-            return jsonify(rates)
+            """Get latest funding rates with timeout protection."""
+            try:
+                # Set a statement timeout (SQLite busy_timeout)
+                self.db.conn.execute("PRAGMA busy_timeout = 3000")  # 3 second max
+                rates = self.db.get_latest_funding_rates()
+                # Wrap in object for JavaScript client compatibility
+                return jsonify({"funding_rates": rates})
+            except sqlite3.OperationalError as e:
+                from logger import logger
+                logger.error(f"Funding rates query timeout: {e}")
+                return jsonify({"funding_rates": [], "error": "Query timeout"}), 503
+            except Exception as e:
+                from logger import logger
+                logger.error(f"Funding rates query error: {e}")
+                return jsonify({"funding_rates": [], "error": "Internal error"}), 500
         
         @self.app.route('/api/stream')
         @jwt_required()
@@ -349,7 +368,7 @@ class WebServer:
                     print(f"[WARNING] Continuing in development mode without HTTPS")
             else:
                 ssl_context = (cert_path, key_path)
-                print(f"[SECURITY] ✅ HTTPS Enabled")
+                print(f"[SECURITY] [OK] HTTPS Enabled")
                 print(f"           Certificate: {cert_path}")
                 print(f"           Private Key: {key_path}")
                 
@@ -369,7 +388,7 @@ class WebServer:
                 print(f"  export SSL_KEY_PATH=/etc/letsencrypt/live/yourdomain.com/privkey.pem")
                 return
             else:
-                print(f"[WARNING] ⚠️  Starting in HTTP mode (development only)")
+                print(f"[WARNING] [!] Starting in HTTP mode (development only)")
                 print(f"          This is INSECURE and should NEVER be used in production!")
                 print(f"          Generate certificates with: python generate_cert.py")
         
@@ -384,11 +403,11 @@ class WebServer:
                 return
             
             print(f"[SECURITY] Production security features enabled:")
-            print(f"           ✅ HTTPS enforced")
-            print(f"           ✅ HSTS headers enabled")
-            print(f"           ✅ Secure cookies enabled")
-            print(f"           ✅ CSP headers enabled")
-            print(f"           ✅ Rate limiting enabled")
+            print(f"           [OK] HTTPS enforced")
+            print(f"           [OK] HSTS headers enabled")
+            print(f"           [OK] Secure cookies enabled")
+            print(f"           [OK] CSP headers enabled")
+            print(f"           [OK] Rate limiting enabled")
         else:
             print(f"[WARNING] Development mode - Security features relaxed")
             print(f"          DO NOT use in production!")

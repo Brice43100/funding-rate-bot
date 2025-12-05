@@ -6,6 +6,7 @@ Run this before starting the main bot to ensure everything is configured correct
 import asyncio
 import sys
 import os
+import pytest
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 from config import config
 from hyperliquid_client import HyperliquidClient
 
+@pytest.mark.asyncio
 async def test_connection():
     """Test connection to Hyperliquid."""
     print("\n" + "="*60)

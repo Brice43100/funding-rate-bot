@@ -10,6 +10,7 @@ import threading
 import time
 from config import config
 from async_database import AsyncDatabase
+from database import Database
 from hyperliquid_client import HyperliquidClient
 from simulated_client import SimulatedHyperliquidClient
 from position_manager import PositionManager
@@ -36,11 +37,11 @@ class FundingRateBot:
         # Display configuration
         config.display()
         
-        # Ancien
-        # self.db = Database(config.DATABASE_PATH)
-
-        # Nouveau
-        self.db = AsyncDatabase(config.DATABASE_PATH)
+        # Hybrid database architecture:
+        # - async_db for arbitrage engine (high-performance concurrent operations)
+        # - sync_db for web server (simple synchronous queries)
+        self.async_db = AsyncDatabase(config.DATABASE_PATH)
+        self.sync_db = Database(config.DATABASE_PATH)
         
         # Initialize Hyperliquid client (real or simulated)
         if config.SIMULATION_MODE:
@@ -52,7 +53,6 @@ class FundingRateBot:
         else:
             print("[API] Using REAL Hyperliquid API client\n")
             self.client = HyperliquidClient(
-                api_url=config.HYPERLIQUID_API_URL,
                 private_key=config.HYPERLIQUID_PRIVATE_KEY,
                 is_testnet=config.HYPERLIQUID_TESTNET
             )
@@ -71,13 +71,12 @@ class FundingRateBot:
             client=self.client,
             position_manager=self.position_manager,
             risk_manager=self.risk_manager,
-            db=self.db
+            db=self.async_db  # Engine uses async database
         )
         
         # Initialize web server
-        # Initialize web server
         self.web_server = WebServer(
-            database=self.db,
+            database=self.sync_db,  # Web server uses sync database
             arbitrage_engine=self.engine
         )
         
@@ -117,11 +116,6 @@ class FundingRateBot:
                         self.engine_last_heartbeat = time.time()
                         await asyncio.sleep(5)
                 
-                await asyncio.gather(
-                    self.engine.monitoring_task,
-                    self.engine.periodic_task,
-                    update_heartbeat()
-                )
             except Exception as e:
                 self.engine_healthy = False
                 self.engine_error_count += 1
@@ -201,13 +195,14 @@ class FundingRateBot:
         
         # Backup database before shutdown
         try:
-            backup_path = self.db.backup()
+            backup_path = self.sync_db.backup()
             logger.info(f"Database backed up to: {backup_path}")
         except Exception as e:
             logger.error(f"Failed to backup database: {e}")
         
-        # Close database connection
-        self.db.close()
+        # Close database connections
+        self.sync_db.close()
+        # Note: async_db is closed via context manager in engine
         
         # Display final summary
         self.position_manager.display_summary()

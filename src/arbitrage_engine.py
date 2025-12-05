@@ -55,9 +55,28 @@ class ArbitrageEngine:
         logger.info("=" * 60)
         logger.info("[START] ARBITRAGE ENGINE STARTED - FULL ASYNC MODE")
         logger.info("=" * 60)
-
-        await self.client.connect_websocket()
-
+        
+        # Synchronize real balance from Hyperliquid
+        from eth_account import Account
+        
+        try:        
+            user_address = Account.from_key(
+                bytes.fromhex(config.HYPERLIQUID_PRIVATE_KEY.replace("0x", ""))
+            ).address.lower()
+            logger.info("[SYNC] Retrieving account balance from Hyperliquid...")
+            user_state = await self.client.get_user_state(user_address)
+            logger.info(f"[SYNC] DEBUG: user_state = {user_state}")
+            if user_state and 'marginSummary' in user_state:
+                real_balance = float(user_state['marginSummary']['accountValue'])
+                self.position_manager.initial_capital = real_balance
+                self.position_manager.available_capital = real_balance
+                logger.info(f"[SYNC] ✓ Balance synchronized: ${real_balance:.2f}")
+            else:
+                logger.warning(f"[SYNC] Could not retrieve balance. user_state = {user_state}")
+        except Exception as e:
+            logger.error(f"[SYNC] Error syncing balance: {e}")
+            logger.warning("[SYNC] Using INITIAL_CAPITAL from config as fallback")
+        
         # Base de données async (context manager)
         async with AsyncDatabase() as db:
             self.db = db  # on garde la référence pour les autres méthodes

@@ -1,2 +1,2 @@
-# Empty __init__.py to make src a package
-logger.info("[TEST] run_in_executor fonctionne !")
+# Package src initialisation
+# Tout est chargé dynamiquement via les imports
