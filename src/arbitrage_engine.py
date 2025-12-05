@@ -13,6 +13,7 @@ from risk_manager import RiskManager
 from async_database import AsyncDatabase  # ← Nouveau fichier async
 from config import config
 from logger import logger
+from config import Config
 
 
 class ArbitrageEngine:
@@ -59,23 +60,31 @@ class ArbitrageEngine:
         # Synchronize real balance from Hyperliquid
         from eth_account import Account
         
-        try:        
-            user_address = Account.from_key(
-                bytes.fromhex(config.HYPERLIQUID_PRIVATE_KEY.replace("0x", ""))
-            ).address.lower()
-            logger.info("[SYNC] Retrieving account balance from Hyperliquid...")
-            user_state = await self.client.get_user_state(user_address)
-            logger.info(f"[SYNC] DEBUG: user_state = {user_state}")
-            if user_state and 'marginSummary' in user_state:
-                real_balance = float(user_state['marginSummary']['accountValue'])
-                self.position_manager.initial_capital = real_balance
-                self.position_manager.available_capital = real_balance
-                logger.info(f"[SYNC] ✓ Balance synchronized: ${real_balance:.2f}")
-            else:
-                logger.warning(f"[SYNC] Could not retrieve balance. user_state = {user_state}")
-        except Exception as e:
-            logger.error(f"[SYNC] Error syncing balance: {e}")
-            logger.warning("[SYNC] Using INITIAL_CAPITAL from config as fallback")
+        if not config.SIMULATION_MODE:
+            try:        
+                user_address = Account.from_key(
+                    bytes.fromhex(config.HYPERLIQUID_PRIVATE_KEY.replace("0x", ""))
+                ).address.lower()
+                logger.info("[SYNC] Retrieving account balance from Hyperliquid...")
+                user_state = await self.client.get_user_state(user_address)
+                logger.info(f"[SYNC] DEBUG: user_state = {user_state}")
+                if user_state and 'marginSummary' in user_state:
+                    real_balance = float(user_state['marginSummary']['accountValue'])
+                    self.position_manager.initial_capital = real_balance
+                    self.position_manager.available_capital = real_balance
+                    logger.info(f"[SYNC] ✓ Balance synchronized: ${real_balance:.2f}")
+                else:
+                    logger.warning(f"[SYNC] Could not retrieve balance. user_state = {user_state}")
+            except Exception as e:
+                logger.error(f"[SYNC] Error syncing balance: {e}")
+                logger.warning("[SYNC] Using INITIAL_CAPITAL from config as fallback")
+        
+        else:
+            # Ce bloc s'exécute uniquement en mode simulation
+            logger.info(f"[SYNC] Skipping real balance sync (SIMULATION MODE active)")
+            self.position_manager.initial_capital = config.INITIAL_CAPITAL
+            self.position_manager.available_capital = config.INITIAL_CAPITAL
+            logger.info(f"[SYNC] ✓ Balance set to initial capital: ${config.INITIAL_CAPITAL:.2f}")
         
         # Base de données async (context manager)
         async with AsyncDatabase() as db:
@@ -117,7 +126,7 @@ class ArbitrageEngine:
 
                     await self._check_opportunity(pair, funding_rate, current_price)
 
-                await asyncio.sleep(config.MONITOR_INTERVAL or 5)
+                await asyncio.sleep(Config.MONITOR_INTERVAL or 5)
 
             except Exception as e:
                 self._error_count += 1
@@ -137,28 +146,58 @@ class ArbitrageEngine:
         size = 300.0  # ou votre sizing
         leverage = 3.0
 
-        if config.SIMULATION():
+        # Utilisez l'instance config et l'attribut SIMULATION_MODE corrigé
+        is_simu = config.SIMULATION_MODE 
+
+        if is_simu:
             logger.info(f"[SIMU] Would open {side} on {pair} @ {price} (funding {funding_rate:.6f})")
-            # ← AJOUTÉ : Enregistre la position même en simu pour dashboard
+            
+            # 1. Enregistrement dans le PositionManager
             self.position_manager.add_position(pair, side, price, size, funding_rate, leverage)
+
         else:
             # Vrai trade Hyperliquid
-            order = await self.client.place_order({
-                "asset": pair,
-                "isBuy": side == "LONG",
-                "size": size,
-                "limitPx": price,
-                "orderType": {"limit": {"tif": "Gtc"}},
-                "reduceOnly": False,
-            })
+            # ... (votre code d'ordre réel ici) ...
             logger.info(f"[TRADE] Order sent: {order}")
+
+        # 2. ENREGISTREMENT POUR LE DASHBOARD (Commun aux deux modes)
+        try:
+            await self.db.insert_trade(
+                pair=pair, 
+                side=side, 
+                entry_price=price, 
+                size=size, 
+                funding_rate=funding_rate,
+                is_simulated=is_simu
+            )
+            logger.info(f"[DB] Position recorded for dashboard: {pair} {side}")
+        except Exception as db_e:
+            logger.error(f"[DB ERROR] Could not insert trade into database: {db_e}")
 
         # ← AJOUTÉ : Sauvegarde DB pour dashboard
         await self.db.insert_funding_rate(pair, funding_rate, price)
 
     async def _metrics_loop(self):
         while self.running:
-            # Ici tu peux ajouter des métriques async plus tard
+            # 1. Calculer les métriques
+            total_pnl = self.position_manager.get_total_pnl()
+            realized_pnl = self.position_manager.realized_pnl # Assurez-vous que cette propriété existe
+            unrealized_pnl = total_pnl # Utiliser total_pnl comme unrealized si pas de séparation
+            
+            # 2. Insérer dans la DB pour le dashboard
+            try:
+                await self.db.insert_performance_metrics(
+                    total_capital=self.position_manager.initial_capital + total_pnl,
+                    available_capital=self.position_manager.available_capital,
+                    total_pnl=total_pnl,
+                    realized_pnl=realized_pnl, # AJOUTÉ (ou corrigé)
+                    unrealized_pnl=unrealized_pnl, # AJOUTÉ (ou corrigé)
+                    num_open_positions=len(self.position_manager.open_positions), # AJOUTÉ (ou corrigé)
+                )
+            except Exception as e:
+                logger.error(f"[METRICS] DB Error: {e}")
+
+            # Répéter toutes les 60 secondes pour garder le dashboard à jour
             await asyncio.sleep(60)
 
     async def _auto_close_loop(self):
@@ -170,3 +209,5 @@ class ArbitrageEngine:
         logger.critical(f"[EMERGENCY] Closing all positions: {reason}")
         # ... logique de clôture d'urgence ...
         self.running = False
+        
+config = Config()

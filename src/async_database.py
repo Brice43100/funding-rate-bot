@@ -65,3 +65,72 @@ class AsyncDatabase:
         ):
             pass
         await self.conn.commit()
+    
+    async def insert_performance_metrics(
+        self,
+        total_capital: float,
+        available_capital: float,
+        total_pnl: float,
+        realized_pnl: float,
+        unrealized_pnl: float,
+        num_open_positions: int,
+):
+        """Insère les métriques de performance du bot pour le dashboard."""
+        query = """
+        INSERT INTO performance_metrics (
+            timestamp, total_capital, available_capital, total_pnl, 
+            realized_pnl, unrealized_pnl, num_open_positions
+        ) VALUES (
+            datetime('now'), ?, ?, ?, ?, ?, ?
+        )
+        """
+
+        async with self.conn.execute(
+            query,
+            (
+                total_capital,
+                available_capital,
+                total_pnl,
+                realized_pnl,
+                unrealized_pnl,
+                num_open_positions,
+            ),
+        ):
+            pass
+        await self.conn.commit()
+    
+    async def insert_trade(
+        self, 
+        pair: str, 
+        side: str, 
+        entry_price: float, 
+        size: float, 
+        funding_rate: float, 
+        is_simulated: bool
+    ):
+        """Insère les détails d'une position ouverte (simulée ou réelle) dans la DB."""
+        query = """
+        INSERT INTO trades (
+            timestamp, pair, side, entry_price, size, funding_rate, status, notes
+        ) VALUES (
+            datetime('now'), ?, ?, ?, ?, ?, ?, ?
+        )
+        """
+    
+        status = 'OPEN'
+        notes = "SIMULATION" if is_simulated else "LIVE"
+
+        async with self.conn.execute(
+            query, 
+            (
+                pair, 
+                side, 
+                entry_price, 
+                size, 
+                funding_rate, 
+                status, 
+                notes
+            )
+        ):
+            pass
+        await self.conn.commit()

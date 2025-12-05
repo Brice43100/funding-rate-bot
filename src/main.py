@@ -6,6 +6,9 @@ Orchestrates all components and runs the bot.
 import asyncio
 import signal
 import sys
+# Corrige les problèmes d'encodage sur Windows CMD/Terminal
+sys.stdout.reconfigure(encoding='utf-8')
+sys.stderr.reconfigure(encoding='utf-8')
 import threading
 import time
 from config import config
@@ -18,6 +21,7 @@ from risk_manager import RiskManager
 from arbitrage_engine import ArbitrageEngine
 from web_server import WebServer
 from logger import logger
+
 
 class FundingRateBot:
     """Main bot orchestrator."""
@@ -45,17 +49,10 @@ class FundingRateBot:
         
         # Initialize Hyperliquid client (real or simulated)
         if config.SIMULATION_MODE:
-            print("[SIMULATION] Using SIMULATED client (no real API connection)\n")
-            self.client = SimulatedHyperliquidClient(
-                api_url=config.HYPERLIQUID_API_URL,
-                is_testnet=config.HYPERLIQUID_TESTNET
-            )
+            # Client qui doit avoir une méthode get_user_state simulée
+            client = SimulatedHyperliquidClient()
         else:
-            print("[API] Using REAL Hyperliquid API client\n")
-            self.client = HyperliquidClient(
-                private_key=config.HYPERLIQUID_PRIVATE_KEY,
-                is_testnet=config.HYPERLIQUID_TESTNET
-            )
+            client = HyperliquidClient(config.HYPERLIQUID_API_URL)
         
         # Initialize position manager
         self.position_manager = PositionManager(config.INITIAL_CAPITAL)
