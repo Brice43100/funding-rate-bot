@@ -133,9 +133,28 @@ class ArbitrageEngine:
                 await self._execute_trade(pair, "SHORT", price, funding_rate=funding_rate)
 
     async def _execute_trade(self, pair: str, side: str, price: float, funding_rate: float):
-        # ... ta logique d'exécution ...
-        self.trades_executed += 1
-        logger.info(f"[TRADE] Opened {side} on {pair} @ {price} (funding {funding_rate:.6f})")
+        # Logique de trade
+        size = 300.0  # ou votre sizing
+        leverage = 3.0
+
+        if config.SIMULATION():
+            logger.info(f"[SIMU] Would open {side} on {pair} @ {price} (funding {funding_rate:.6f})")
+            # ← AJOUTÉ : Enregistre la position même en simu pour dashboard
+            self.position_manager.add_position(pair, side, price, size, funding_rate, leverage)
+        else:
+            # Vrai trade Hyperliquid
+            order = await self.client.place_order({
+                "asset": pair,
+                "isBuy": side == "LONG",
+                "size": size,
+                "limitPx": price,
+                "orderType": {"limit": {"tif": "Gtc"}},
+                "reduceOnly": False,
+            })
+            logger.info(f"[TRADE] Order sent: {order}")
+
+        # ← AJOUTÉ : Sauvegarde DB pour dashboard
+        await self.db.insert_funding_rate(pair, funding_rate, price)
 
     async def _metrics_loop(self):
         while self.running:
